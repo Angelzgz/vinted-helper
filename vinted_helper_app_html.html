@@ -1,0 +1,316 @@
+<!--
+Vinted Helper — Single-file HTML app
+----------------------------------
+Qué hace este archivo:
+- Editor de plantillas (guardar/editar/borrar) usando localStorage
+- Copiar descripción al portapapeles
+- Subida de imágenes y reducción en el cliente (canvas) con descarga individual
+- Guardar listados en localStorage y exportar a JSON / CSV
+- Sin dependencias externas — funciona directamente en el navegador (móvil o PC)
+
+Cómo usar:
+1. Guarda este archivo como `index.html` y ábrelo en el navegador.
+2. Añade plantillas, sube fotos y guarda listados. Usa "Copiar descripción" para pegar en Vinted desde el móvil.
+3. Exporta JSON/CSV para backup o para subir desde un ordenador.
+
+Aviso legal: no automatizar acciones que violen los Términos de Uso de Vinted.
+-->
+
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Vinted Helper — HTML</title>
+  <style>
+    :root{--bg:#f7fafc;--card:#fff;--muted:#64748b}
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,'Helvetica Neue',Arial;background:var(--bg);margin:0;padding:20px}
+    .container{max-width:960px;margin:0 auto}
+    .card{background:var(--card);padding:16px;border-radius:10px;box-shadow:0 1px 4px rgba(16,24,40,0.06);margin-bottom:16px}
+    h1{margin:0 0 8px;font-size:20px}
+    label{display:block;font-size:13px;margin-top:8px;color:var(--muted)}
+    input[type=text], textarea, select{width:100%;padding:8px;border:1px solid #e2e8f0;border-radius:8px;margin-top:6px}
+    textarea{min-height:120px}
+    .row{display:flex;gap:12px}
+    .col{flex:1}
+    .btn{display:inline-block;padding:8px 10px;border-radius:8px;border:0;background:#0f172a;color:#fff;cursor:pointer;margin-top:8px}
+    .btn.secondary{background:#e2e8f0;color:#0f172a}
+    .tpl{padding:8px;border-radius:8px;background:#f1f5f9;margin-top:8px;display:flex;justify-content:space-between;align-items:center}
+    .small{font-size:13px;color:var(--muted)}
+    .images-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+    img.thumb{width:100%;height:80px;object-fit:cover;border-radius:6px}
+    @media(max-width:700px){.row{flex-direction:column}.images-grid{grid-template-columns:repeat(3,1fr)}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>Vinted Helper (HTML)</h1>
+      <div class="small">Prepara descripciones, optimiza fotos y exporta listados. Guarda esta página en tu móvil para acceso rápido.</div>
+    </div>
+
+    <div class="card">
+      <h2>Editor rápido</h2>
+      <label>Título (opcional)</label>
+      <input id="title" type="text" placeholder="Título del artículo" />
+      <label>Descripción</label>
+      <textarea id="description">📍 Estado: Excelente
+📍 Talla: ___
+📍 Marca: ___
+📍 Medidas:
+- Largo:
+- Pecho/ancho:
+- Cintura:
+📍 Tela/material:
+📍 Detalles importantes: (sin manchas, sin bolas, revisado)
+
+🚚 Envíos rápidos
+❌ No cambios
+💬 Pregunta lo que necesites</textarea>
+      <div style="margin-top:8px">
+        <button class="btn" id="copyDesc">Copiar descripción</button>
+        <button class="btn secondary" id="saveTpl">Guardar plantilla</button>
+        <button class="btn secondary" id="saveListing">Guardar listado</button>
+      </div>
+      <div id="templatesArea"></div>
+    </div>
+
+    <div class="card">
+      <h2>Fotos & optimización</h2>
+      <label>Selecciona imágenes (múltiple)</label>
+      <input id="files" type="file" accept="image/*" multiple />
+      <div class="small" id="fileCount">Archivos: 0</div>
+      <div class="images-grid" id="thumbs"></div>
+      <div style="margin-top:8px">
+        <label>Max width/height (px)</label>
+        <div class="row" style="margin-top:6px">
+          <div class="col"><input id="maxDim" type="text" value="1200" /></div>
+          <div class="col"><button class="btn" id="downloadImgs">Descargar imágenes optimizadas</button></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Listados guardados</h2>
+      <div class="small">Guarda tus anuncios preparados y expórtalos como JSON o CSV.</div>
+      <div id="listings"></div>
+      <div style="margin-top:8px">
+        <button class="btn" id="exportJSON">Descargar JSON</button>
+        <button class="btn secondary" id="exportCSV">Descargar CSV</button>
+        <button class="btn secondary" id="clearAll">Eliminar todos</button>
+      </div>
+    </div>
+
+    <div class="card small">
+      <strong>Instrucciones para GitHub:</strong>
+      <ol>
+        <li>Guardar este archivo como <code>index.html</code></li>
+        <li>Crear repo en GitHub y subir el archivo.</li>
+        <li>Desplegar con GitHub Pages (branch main / root).</li>
+      </ol>
+      <div>Si quieres, te creo un ZIP listo para subir al repo.</div>
+    </div>
+  </div>
+
+  <script>
+    // Simple state management
+    const $ = id => document.getElementById(id);
+    const templatesKey = 'vinted_tpls_v1';
+    const listingsKey = 'vinted_listings_v1';
+    const imagesKey = 'vinted_images_v1';
+
+    let resizedImages = []; // {name, blob, url, size}
+
+    function loadTemplates(){
+      const t = JSON.parse(localStorage.getItem(templatesKey)||'[]');
+      renderTemplates(t);
+    }
+    function saveTemplate(){
+      const title = $('title').value.trim() || 'Plantilla';
+      const body = $('description').value;
+      const t = JSON.parse(localStorage.getItem(templatesKey)||'[]');
+      t.unshift({id:Date.now(),title,body});
+      localStorage.setItem(templatesKey, JSON.stringify(t));
+      renderTemplates(t);
+      alert('Plantilla guardada');
+    }
+    function renderTemplates(tpls){
+      const area = $('templatesArea'); area.innerHTML='';
+      tpls.forEach(t => {
+        const div = document.createElement('div'); div.className='tpl';
+        div.innerHTML = `<div><strong>${escapeHtml(t.title)}</strong><div class="small">${escapeHtml(t.body.slice(0,120))}${t.body.length>120?'...':''}</div></div>`;
+        const controls = document.createElement('div');
+        const ap = document.createElement('button'); ap.textContent='Aplicar'; ap.className='btn secondary'; ap.style.marginRight='6px'; ap.onclick = ()=>{ $('description').value = t.body; $('title').value = t.title; };
+        const del = document.createElement('button'); del.textContent='Eliminar'; del.className='btn secondary'; del.onclick = ()=>{ if(confirm('Eliminar plantilla?')){ const n = tpls.filter(x=>x.id!==t.id); localStorage.setItem(templatesKey, JSON.stringify(n)); renderTemplates(n); }};
+        controls.appendChild(ap); controls.appendChild(del); div.appendChild(controls); area.appendChild(div);
+      });
+      if(tpls.length===0) area.innerHTML='<div class="small" style="margin-top:8px">No hay plantillas guardadas.</div>';
+    }
+
+    function escapeHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+    function copyDescription(){
+      navigator.clipboard.writeText($('description').value).then(()=>alert('Descripción copiada al portapapeles'))
+      .catch(()=>alert('No se pudo copiar (intenta desde un navegador con permiso)'));
+    }
+
+    // Files handling + resize
+    $('files').addEventListener('change', async (e)=>{
+      const files = Array.from(e.target.files||[]);
+      $('fileCount').textContent = 'Archivos: '+files.length;
+      resizedImages = [];
+      $('thumbs').innerHTML = '';
+      const max = parseInt($('maxDim').value) || 1200;
+      for(const f of files){
+        try{
+          const r = await resizeImageFile(f, max, max);
+          resizedImages.push(r);
+          const img = document.createElement('img'); img.src = r.url; img.className='thumb';
+          const wrap = document.createElement('div'); wrap.appendChild(img);
+          $('thumbs').appendChild(wrap);
+        }catch(e){console.error(e)}
+      }
+      // store in localStorage small metadata
+      localStorage.setItem(imagesKey, JSON.stringify(resizedImages.map(i=>({name:i.name,size:i.size}))));
+    });
+
+    function resizeImageFile(file, maxW, maxH){
+      return new Promise((resolve, reject)=>{
+        const reader = new FileReader();
+        reader.onload = ()=>{
+          const img = new Image(); img.onload = ()=>{
+            let w=img.width, h=img.height;
+            if(w>maxW){ h = Math.round((maxW/w)*h); w = maxW; }
+            if(h>maxH){ w = Math.round((maxH/h)*w); h = maxH; }
+            const canvas = document.createElement('canvas'); canvas.width=w; canvas.height=h;
+            const ctx = canvas.getContext('2d'); ctx.drawImage(img,0,0,w,h);
+            canvas.toBlob((blob)=>{
+              const name = file.name.replace(/\s+/g,'_');
+              const url = URL.createObjectURL(blob);
+              resolve({name, blob, url, size: blob.size});
+            }, 'image/jpeg', 0.85);
+          };
+          img.onerror = reject; img.src = reader.result;
+        };
+        reader.onerror = reject; reader.readAsDataURL(file);
+      });
+    }
+
+    // Download optimized images
+    $('downloadImgs').addEventListener('click', ()=>{
+      if(resizedImages.length===0){ alert('No hay imágenes optimizadas'); return; }
+      resizedImages.forEach(i=>{
+        const a = document.createElement('a'); a.href = i.url; a.download = i.name; document.body.appendChild(a); a.click(); a.remove();
+      });
+    });
+
+    // Listings (save current form as listing)
+    function saveListing(){
+      const title = $('title').value.trim() || 'Sin título';
+      const desc = $('description').value;
+      const list = JSON.parse(localStorage.getItem(listingsKey)||'[]');
+      const imagesMeta = resizedImages.map(i=>({name:i.name,size:i.size}));
+      const l = {id:Date.now(),title,description:desc,images:imagesMeta,createdAt:new Date().toISOString()};
+      list.unshift(l); localStorage.setItem(listingsKey, JSON.stringify(list)); renderListings(); alert('Listado guardado');
+    }
+    function renderListings(){
+      const area = $('listings'); area.innerHTML='';
+      const list = JSON.parse(localStorage.getItem(listingsKey)||'[]');
+      if(list.length===0){ area.innerHTML='<div class="small">No hay listados guardados.</div>'; return; }
+      list.forEach(l=>{
+        const d = document.createElement('div'); d.className='tpl';
+        const left = document.createElement('div'); left.innerHTML = `<div style="font-weight:600">${escapeHtml(l.title)}</div><div class="small">${escapeHtml(l.description.slice(0,140))}${l.description.length>140?'...':''}</div>`;
+        const ctrl = document.createElement('div');
+        const copy = document.createElement('button'); copy.textContent='Copiar descripción'; copy.className='btn secondary'; copy.onclick = ()=>{ navigator.clipboard.writeText(l.description).then(()=>alert('Descripción copiada')) };
+        const del = document.createElement('button'); del.textContent='Eliminar'; del.className='btn secondary'; del.onclick = ()=>{ if(confirm('Eliminar listado?')){ const n = list.filter(x=>x.id!==l.id); localStorage.setItem(listingsKey, JSON.stringify(n)); renderListings(); }};
+        ctrl.appendChild(copy); ctrl.appendChild(del);
+        d.appendChild(left); d.appendChild(ctrl); area.appendChild(d);
+      });
+    }
+
+    // Export
+    function downloadFile(content, name, mime='text/plain'){ const blob=new Blob([content],{type:mime}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove(); }
+    function exportJSON(){ const list = JSON.parse(localStorage.getItem(listingsKey)||'[]'); if(list.length===0){alert('No hay listados'); return;} downloadFile(JSON.stringify(list,null,2),'vinted_listings.json','application/json'); }
+    function exportCSV(){ const list = JSON.parse(localStorage.getItem(listingsKey)||'[]'); if(list.length===0){alert('No hay listados'); return;} const rows = list.map(l=>({title:l.title,description:l.description,images:l.images.map(i=>i.name).join(';'),createdAt:l.createdAt})); const keys = Object.keys(rows[0]); const csv = [keys.join(',')].concat(rows.map(r=>keys.map(k=>'"'+String(r[k]||'').replace(/"/g,'""')+'"').join(','))).join('\n'); downloadFile(csv,'vinted_listings.csv','text/csv'); }
+
+    // Clear all
+    function clearAll(){ if(confirm('Eliminar todos los datos guardados en este dispositivo?')){ localStorage.removeItem(templatesKey); localStorage.removeItem(listingsKey); localStorage.removeItem(imagesKey); renderTemplates([]); renderListings(); resizedImages=[]; $('thumbs').innerHTML=''; $('fileCount').textContent='Archivos: 0'; }}
+
+    // init
+    document.addEventListener('DOMContentLoaded', ()=>{
+      loadTemplates(); renderListings();
+      $('copyDesc').addEventListener('click', copyDescription);
+      $('saveTpl').addEventListener('click', saveTemplate);
+      $('saveListing').addEventListener('click', saveListing);
+      $('exportJSON').addEventListener('click', exportJSON);
+      $('exportCSV').addEventListener('click', exportCSV);
+      $('clearAll').addEventListener('click', clearAll);
+    });
+  </script>
+  <h2 class="title">Generador de Descripciones para Vinted</h2>
+  <div class="generator-box">
+    <label>Título 1:<br><input id="t1" type="text"></label>
+    <label>Título 2:<br><input id="t2" type="text"></label>
+    <label>Marca:<br><input id="marca" type="text"></label>
+    <label>Color:<br><input id="color" type="text"></label>
+    <label>Talla etiqueta:<br><input id="talla" type="text"></label>
+    <label>Equivalencia de talla:<br><input id="equiv" type="text"></label>
+    <label>Estilo clave:<br><textarea id="estilo"></textarea></label>
+    <label>Hombro a hombro (cm):<br><input id="hombros" type="text"></label>
+    <label>Sisa a sisa (cm):<br><input id="sisa" type="text"></label>
+    <label>Largo total (cm):<br><input id="largo" type="text"></label>
+    <label>Largo de manga (cm):<br><input id="manga" type="text"></label>
+    <label>Estado:<br><textarea id="estado"></textarea></label>
+    <label>Material:<br><input id="material" type="text"></label>
+    <label>Hashtags:<br><textarea id="tags"></textarea></label>
+
+    <button onclick="generar()">Generar Texto</button>
+
+    <textarea id="salida" class="output" readonly></textarea>
+  </div>
+
+  <script>
+    function generar() {
+      const t1 = document.getElementById('t1').value;
+      const t2 = document.getElementById('t2').value;
+      const marca = document.getElementById('marca').value;
+      const color = document.getElementById('color').value;
+      const talla = document.getElementById('talla').value;
+      const equiv = document.getElementById('equiv').value;
+      const estilo = document.getElementById('estilo').value;
+      const hombros = document.getElementById('hombros').value;
+      const sisa = document.getElementById('sisa').value;
+      const largo = document.getElementById('largo').value;
+      const manga = document.getElementById('manga').value;
+      const estado = document.getElementById('estado').value;
+      const material = document.getElementById('material').value;
+      const tags = document.getElementById('tags').value;
+
+      const texto = `${t1}
+
+${t2}
+
+Marca: ${marca}
+Color: ${color}
+Talla Etiqueta: ${talla}
+Equivalencia de Talla: ${equiv}
+
+Estilo Clave: ${estilo}
+
+MEDIDAS EXACTAS (Planas)
+Hombro a hombro: ${hombros} cm
+Sisa: ${sisa} cm
+Largo total: ${largo} cm
+Largo de manga: ${manga} cm
+
+Estado: ${estado}
+
+Material: ${material}
+
+${tags}`;
+
+      document.getElementById('salida').value = texto;
+    }
+  </script>
+</body>
+</html>
