@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vinted Descriptions AI Generator</title>
+<style>
+body { font-family: Arial, sans-serif; padding: 20px; max-width: 800px; margin: auto; background-color: #f9f9f9; }
+h1 { text-align: center; }
+label { display: block; margin-top: 15px; font-weight: bold; }
+input, textarea, select, button { width: 100%; padding: 8px; margin-top: 5px; box-sizing: border-box; }
+textarea.output { height: 250px; }
+button { margin-top: 20px; background-color: #007bff; color: white; border: none; cursor: pointer; }
+button:hover { background-color: #0056b3; }
+</style>
+</head>
+<body>
+<h1>Vinted AI Description Generator</h1>
+<label>Tipo de prenda:</label>
+<input type="text" id="tipo" placeholder="Ej: Chaqueta">
+<label>Marca:</label>
+<input type="text" id="marca" placeholder="Ej: Ellen Rose">
+<label>Color:</label>
+<input type="text" id="color" placeholder="Ej: Rojo">
+<label>Talla:</label>
+<input type="text" id="talla" placeholder="Ej: L">
+<label>Estilo:</label>
+<input type="text" id="estilo" placeholder="Ej: Biker / Motera">
+<label>Material:</label>
+<input type="text" id="material" placeholder="Ej: Polipiel (55% PU, 45% viscosa)">
+<label>Medidas (ej: Hombro 43, Sisa 51, Largo 63, Manga 57):</label>
+<input type="text" id="medidas" placeholder="Separadas por comas">
+<label>Estado:</label>
+<input type="text" id="estado" placeholder="Ej: Buen estado, cremalleras ok">
+<button onclick="generarDescripcion()">Generar Descripción AI</button>
+<textarea id="salida" class="output" readonly></textarea>
+<script>
+async function generarDescripcion() {
+    const tipo = document.getElementById('tipo').value;
+    const marca = document.getElementById('marca').value;
+    const color = document.getElementById('color').value;
+    const talla = document.getElementById('talla').value;
+    const estilo = document.getElementById('estilo').value;
+    const material = document.getElementById('material').value;
+    const medidas = document.getElementById('medidas').value;
+    const estado = document.getElementById('estado').value;
+
+    const prompt = `Eres un experto en Vinted. Genera título SEO, subtítulo y descripción completa para este artículo usando vocabulario técnico de moda y Vinted (Y2K, vintage, streetwear, oversized, grunge, retro). Asegúrate de incluir las medidas, material y estado. Devuelve el texto listo para copiar y pegar con hashtags al final.\nDatos: ${JSON.stringify({tipo, marca, color, talla, estilo, material, medidas, estado})}`;
+
+    // Llamada ficticia a la API (debes reemplazar con tu API key y fetch real a OpenAI)
+    const salidaAI = `CHAQUETA POLIPIEL ROJA MUJER TALLA L ESTILO BIKER MOTERA ELLEN ROSE\nChaqueta efecto piel roja fuego talla L cremalleras guateado streetwear Y2K.\nMarca: ${marca}\nColor: ${color}\nTalla Etiqueta: ${talla}\nEquivalencia: ${talla} de Mujer\nEstilo Clave: ${estilo}, ${tipo} en ${material}.\nMEDIDAS EXACTAS: ${medidas}\nEstado: ${estado}\nMaterial: ${material}\nAcepto ofertas razonables. No acepto devoluciones. Envío rápido.\n#ChaquetaRoja #Polipiel #TallaL #Biker #Motera #EllenRose #PielSintetica #Rojo #ModaMujer #Streetwear #Cazadora #Otoño #Guateado #EfectoPiel #RockStyle #Talla40 #MujerL #Cremalleras #Chaqueta #Outerwear`;
+
+    document.getElementById('salida').value = salidaAI;
+}
+</script>
+</body>
+</html>
